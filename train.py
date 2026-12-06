@@ -8,6 +8,7 @@
 
 import argparse
 import json
+import math
 import os
 import time
 from datetime import datetime
@@ -38,6 +39,8 @@ def parse_args() -> argparse.Namespace:
                         help="Число параллельных сред (по умолчанию: 4096 на CUDA, меньше на CPU/MPS)")
     parser.add_argument("--max_iters", type=int, default=1001,
                         help="Количество итераций обучения (default: 1001)")
+    parser.add_argument("--learning_rate", type=float, default=None,
+                        help="Начальная скорость обучения PPO (по умолчанию из конфига среды)")
     parser.add_argument("--device", type=str, default=None,
                         help="Устройство PyTorch (по умолчанию: лучший доступный cuda/mps/cpu)")
     parser.add_argument("--resume", type=str, default=None,
@@ -51,6 +54,12 @@ def parse_args() -> argparse.Namespace:
         value = getattr(args, name)
         if value is not None and value <= 0:
             parser.error(f"--{name} должен быть положительным числом")
+    if args.learning_rate is not None and (
+        not math.isfinite(args.learning_rate) or args.learning_rate <= 0
+    ):
+        parser.error("--learning_rate должен быть конечным положительным числом")
+    if args.resume and args.learning_rate is not None:
+        parser.error("--learning_rate задаётся только для нового обучения без --resume")
     return args
 
 
@@ -103,6 +112,8 @@ def main():
     brax_env.cfg = {}
 
     cfg_dict = build_runner_cfg(raw_env.observation_size)
+    if args.learning_rate is not None:
+        cfg_dict["algorithm"]["learning_rate"] = args.learning_rate
     cfg_dict["seed"] = args.seed
     cfg_dict["max_iterations"] = args.max_iters
     cfg_dict["save_interval"] = args.save_interval
